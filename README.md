@@ -30,6 +30,13 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 ### 🔍 **Key Fix Applied:**
 The "no org id" error was resolved by **disabling multi-tenancy** in Loki (`auth_enabled: false`). This simplifies the setup and removes the need for X-Scope-OrgID headers, making it easier to use for development and testing purposes.
 
+### 📸 **Expected Result:**
+After completing the setup, you should be able to access and query logs through Grafana's Explore section. Here's what you should see:
+
+![Grafana Explore - Loki Logs](/images/explore.png)
+
+*Screenshot showing the Grafana Explore interface with Loki logs being queried and displayed, demonstrating successful log collection and visualization.*
+
 ---
 
 ## 📋 Comprehensive Grafana Loki Setup Guide for AKS
@@ -472,6 +479,25 @@ Navigate to **Explore** and try the following LogQL queries:
 {namespace="loki", container="alloy"}
 ```
 
+### 6.6 Expected Grafana Explore Interface
+
+Once you've successfully set up the Loki stack and configured Grafana, you should be able to see logs in the Explore section:
+
+![Grafana Explore - Loki Logs](images/explore.png)
+
+*This screenshot shows the Grafana Explore interface with:*
+- **Left Panel**: LogQL query editor with example queries
+- **Main Panel**: Log entries with timestamps, labels, and log messages
+- **Filters**: Ability to filter by time range, labels, and search terms
+- **Log Details**: Expandable log entries showing full context and metadata
+
+**Key Features Visible:**
+- Real-time log streaming from your AKS cluster
+- Structured log display with syntax highlighting
+- Label-based filtering and searching
+- Time-based navigation and log context
+- Integration with Kubernetes metadata (pod names, namespaces, containers)
+
 ## Step 7: Generate Additional Test Logs
 
 ### 7.1 Create Log Generator
@@ -528,6 +554,177 @@ Then in another terminal, test the API:
 
 ```cmd
 curl -G -s "http://localhost:3100/loki/api/v1/label" | jq
+```
+
+### 8.5 Command Line Testing - Add/Get Logs
+
+#### 8.5.1 Test Adding Logs to Loki
+
+**PowerShell Commands:**
+
+```powershell
+# Test adding a simple log entry
+$timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"environment`": `"dev`"}, `"values`": [[`"$timestamp`", `"Hello from command line test`"]]}]}"
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+
+# Test adding multiple log entries
+$timestamp1 = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+$timestamp2 = ($timestamp1 + 1000000)
+$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"level`": `"info`"}, `"values`": [[`"$timestamp1`", `"First log message`"], [`"$timestamp2`", `"Second log message`"]]}]}"
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+
+# Test adding error logs
+$timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"level`": `"error`", `"component`": `"api`"}, `"values`": [[`"$timestamp`", `"ERROR: Database connection failed`"]]}]}"
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+```
+
+**CMD/Curl Commands:**
+
+```cmd
+REM Test adding a simple log entry
+curl -H "Content-Type: application/json" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"test-cli\"}, \"values\": [[\"1752849155074000000\", \"Hello from curl test\"]]}]}" http://localhost:3100/loki/api/v1/push
+
+REM Test adding logs with different labels
+curl -H "Content-Type: application/json" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"web-app\", \"level\": \"info\", \"pod\": \"web-1\"}, \"values\": [[\"1752849155074000000\", \"User login successful\"]]}]}" http://localhost:3100/loki/api/v1/push
+```
+
+#### 8.5.2 Test Retrieving Logs from Loki
+
+**PowerShell Commands:**
+
+```powershell
+# Get all labels available
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/labels" -UseBasicParsing
+
+# Get values for a specific label
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/label/job/values" -UseBasicParsing
+
+# Query logs by job
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+
+# Query logs with time range (last 1 hour)
+$end = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() * 1000000
+$start = ([DateTimeOffset]::Now.AddHours(-1)).ToUnixTimeMilliseconds() * 1000000
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query&start=$start&end=$end" -UseBasicParsing
+
+# Query logs with filtering
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"} |= "error"')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+
+# Get log series information
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/series?match[]=$query" -UseBasicParsing
+```
+
+**CMD/Curl Commands:**
+
+```cmd
+REM Get all available labels
+curl -s "http://localhost:3100/loki/api/v1/labels"
+
+REM Get values for job label
+curl -s "http://localhost:3100/loki/api/v1/label/job/values"
+
+REM Query all logs from test-cli job
+curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"}"
+
+REM Query logs with filtering
+curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"} |= \"error\""
+
+REM Query logs from specific namespace
+curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={namespace=\"loki\"}"
+
+REM Get instant query (latest logs)
+curl -G -s "http://localhost:3100/loki/api/v1/query" --data-urlencode "query={job=\"test-cli\"}"
+```
+
+#### 8.5.3 Advanced LogQL Query Examples
+
+**Complex LogQL Queries via PowerShell:**
+
+```powershell
+# Search for specific text in logs
+$query = [System.Web.HttpUtility]::UrlEncode('{namespace="loki"} |= "error"')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+
+# JSON log parsing
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"} | json')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+
+# Log metrics (count logs over time)
+$query = [System.Web.HttpUtility]::UrlEncode('count_over_time({namespace="loki"}[5m])')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+
+# Rate calculation
+$query = [System.Web.HttpUtility]::UrlEncode('rate({namespace="loki"}[5m])')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+```
+
+#### 8.5.4 Test Script for Bulk Log Generation
+
+**PowerShell Script:**
+
+```powershell
+# Generate bulk test logs
+for ($i = 1; $i -le 10; $i++) {
+    $timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+    $level = @("info", "warn", "error", "debug")[(Get-Random -Maximum 4)]
+    $component = @("api", "database", "auth", "frontend")[(Get-Random -Maximum 4)]
+    $message = "Test log entry $i from component $component"
+    
+    $body = "{`"streams`": [{`"stream`": {`"job`": `"bulk-test`", `"level`": `"$level`", `"component`": `"$component`"}, `"values`": [[`"$timestamp`", `"$message`"]]}]}"
+    
+    try {
+        Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+        Write-Host "Successfully sent log entry $i"
+    } catch {
+        Write-Host "Failed to send log entry $i: $_"
+    }
+    
+    Start-Sleep -Seconds 1
+}
+```
+
+#### 8.5.5 Verify Test Results
+
+**Check if logs were ingested:**
+
+```powershell
+# Count logs by job
+$query = [System.Web.HttpUtility]::UrlEncode('count_over_time({job="test-cli"}[1h])')
+$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+$response.Content | ConvertFrom-Json | ConvertTo-Json -Depth 10
+
+# Get recent logs
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
+$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query&limit=10" -UseBasicParsing
+$response.Content | ConvertFrom-Json | ConvertTo-Json -Depth 10
+```
+
+**Expected Response Format:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "resultType": "streams",
+    "result": [
+      {
+        "stream": {
+          "job": "test-cli",
+          "level": "info"
+        },
+        "values": [
+          ["1752849155074000000", "Hello from command line test"]
+        ]
+      }
+    ]
+  }
+}
 ```
 
 ## Step 9: Cleanup (Optional)
