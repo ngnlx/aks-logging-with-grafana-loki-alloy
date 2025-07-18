@@ -11,6 +11,13 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 - [📸 Expected Result](#-expected-result)
 - [📋 Comprehensive Grafana Loki Setup Guide for AKS](#-comprehensive-grafana-loki-setup-guide-for-aks)
 - [Prerequisites](#prerequisites)
+- [Create AKS Cluster](#create-aks-cluster)
+  - [Set Environment Variables](#set-environment-variables)
+  - [Create Resource Group](#create-resource-group)
+  - [Create AKS Cluster](#create-aks-cluster-1)
+  - [Get Kubeconfig](#get-kubeconfig)
+  - [Verify AKS Cluster](#verify-aks-cluster)
+- [Prerequisites (Continued)](#prerequisites-continued)
 - [Step 1: Add Helm Repository](#step-1-add-helm-repository)
 - [Step 2: Create Namespace](#step-2-create-namespace)
 - [Step 3: Deploy Grafana Loki](#step-3-deploy-grafana-loki)
@@ -33,6 +40,7 @@ This guide provides step-by-step instructions for setting up a comprehensive log
   - [6.3 Add Loki Data Source (for existing Grafana instances)](#63-add-loki-data-source-for-existing-grafana-instances)
   - [6.4 Verify Grafana Installation](#64-verify-grafana-installation)
   - [6.5 Query Logs](#65-query-logs)
+  - [6.5.1 Testing Custom Log Queries](#651-testing-custom-log-queries)
   - [6.6 Expected Grafana Explore Interface](#66-expected-grafana-explore-interface)
 - [Step 7: Generate Additional Test Logs](#step-7-generate-additional-test-logs)
   - [7.1 Create Log Generator](#71-create-log-generator)
@@ -88,10 +96,104 @@ After completing the setup, you should be able to access and query logs through 
 
 ## Prerequisites
 
-- AKS cluster up and running
-- kubectl configured to access your AKS cluster
+Before you begin, ensure you have:
+- Azure CLI installed and configured
+- An active Azure subscription
 - Helm 3.x installed on your Windows machine
-- Command Prompt (CMD) access
+- Command Prompt (CMD) or PowerShell access
+
+## Create AKS Cluster
+
+If you don't have an existing AKS cluster, follow these steps to create one:
+
+### Set Environment Variables
+
+**For Windows Command Prompt (CMD):**
+```cmd
+set RESOURCE_GROUP=aks-logging-demo
+set AKS_NAME=aks-logging-demo
+set LOCATION=eastus
+```
+
+**For PowerShell:**
+```powershell
+$RESOURCE_GROUP="aks-logging-demo"
+$AKS_NAME="aks-logging-demo"
+$LOCATION="eastus"
+```
+
+**For Linux/macOS/WSL:**
+```bash
+export RESOURCE_GROUP=aks-logging-demo
+export AKS_NAME=aks-logging-demo
+export LOCATION=eastus
+```
+
+### Create Resource Group
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az group create --name %RESOURCE_GROUP% --location %LOCATION%
+```
+
+**For PowerShell:**
+```powershell
+az group create --name $RESOURCE_GROUP --location $LOCATION
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az group create --name $RESOURCE_GROUP --location $LOCATION
+```
+
+### Create AKS Cluster
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az aks create --resource-group %RESOURCE_GROUP% --name %AKS_NAME% --node-count 2 --generate-ssh-keys
+```
+
+**For PowerShell:**
+```powershell
+az aks create --resource-group $AKS_NAME --name $AKS_NAME --node-count 2 --generate-ssh-keys
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az aks create --resource-group $RESOURCE_GROUP --name $AKS_NAME --node-count 2 --generate-ssh-keys
+```
+
+### Get Kubeconfig
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az aks get-credentials --resource-group %RESOURCE_GROUP% --name %AKS_NAME%
+```
+
+**For PowerShell:**
+```powershell
+az aks get-credentials --resource-group $RESOURCE_GROUP --name $AKS_NAME
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az aks get-credentials --resource-group $RESOURCE_GROUP --name $AKS_NAME
+```
+
+### Verify AKS Cluster
+
+Check that your AKS cluster is running and kubectl is configured correctly:
+
+```cmd
+kubectl get nodes
+kubectl get pods -A
+```
+
+You should see your AKS nodes in Ready state and system pods running.
+
+## Prerequisites (Continued)
+
+Now that you have an AKS cluster running, ensure you also have:
 
 ## Step 1: Add Helm Repository
 
