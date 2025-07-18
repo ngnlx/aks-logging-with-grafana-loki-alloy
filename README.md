@@ -281,7 +281,7 @@ You should see one Alloy pod running on each node in your AKS cluster.
 Create a sample application to generate logs:
 
 ```cmd
-kubectl create deployment sample-app --image=busybox --replicas=2 -n loki -- /bin/sh -c "while true; do echo 'Sample log message from pod:' $(hostname) ' at ' $(date); sleep 10; done"
+kubectl create deployment sample-app --image=busybox --replicas=2 -n loki -- /bin/sh -c "mkdir -p /private/logs; while true; do LOGFILE='/private/logs/'$(date +'%Y.%m.%d-%H:%M').log; echo 'Sample log message from pod:' $(hostname) ' at ' $(date) >> $LOGFILE; sleep 10; done"
 ```
 
 ### 5.2 Verify Sample Application
@@ -292,6 +292,29 @@ Check that the sample application is running:
 kubectl get pods -n loki -l app=sample-app
 kubectl logs -f deployment/sample-app -n loki
 ```
+
+### 5.3 Check Log Files in Pods
+
+Remote into one of the sample application pods to verify log files are being created:
+
+```cmd
+kubectl exec -it deployment/sample-app -n loki -- /bin/sh
+```
+
+Once inside the pod, check the log files:
+
+```sh
+# List the log files in the private/logs directory
+ls -la /private/logs/
+
+# Check the content of the latest log file
+cat /private/logs/*.log
+
+# Monitor log files in real-time
+tail -f /private/logs/*.log
+```
+
+To exit the pod shell, type `exit`.
 
 ## Step 6: Configure Grafana Data Source
 
