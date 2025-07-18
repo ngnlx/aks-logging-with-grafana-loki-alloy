@@ -1,4 +1,4 @@
-# alloy-values.yaml
+# alloy.yaml
 alloy:
   clustering:
     enabled: false
@@ -75,7 +75,11 @@ alloy:
       // Write logs to Loki
       loki.write "loki" {
         endpoint {
-          url = "http://loki-gateway.loki-stack.svc.cluster.local/loki/api/v1/push"
+          url = "http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push"
+          // Remove tenant headers since multi-tenancy is disabled
+          // headers = {
+          //   "X-Scope-OrgID" = "tenant1",
+          // }
         }
       }
 

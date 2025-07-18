@@ -2,7 +2,92 @@
 
 This guide provides step-by-step instructions for setting up a comprehensive logging stack using Grafana Loki and Grafana Alloy on Azure Kubernetes Service (AKS).
 
-## Technology Stack
+## Table of Contents
+
+- [✅ What's Working](#-whats-working)
+- [🔧 Final Configuration](#-final-configuration)
+- [🚀 Next Steps](#-next-steps)
+- [🔍 Key Fix Applied](#-key-fix-applied)
+- [📸 Expected Result](#-expected-result)
+- [📋 Comprehensive Grafana Loki Setup Guide for AKS](#-comprehensive-grafana-loki-setup-guide-for-aks)
+- [Prerequisites](#prerequisites)
+- [Create AKS Cluster](#create-aks-cluster)
+  - [Set Environment Variables](#set-environment-variables)
+  - [Create Resource Group](#create-resource-group)
+  - [Create AKS Cluster](#create-aks-cluster-1)
+  - [Get Kubeconfig](#get-kubeconfig)
+  - [Verify AKS Cluster](#verify-aks-cluster)
+- [Prerequisites for Helm and Kubernetes Tools](#prerequisites-for-helm-and-kubernetes-tools)
+- [Step 1: Add Helm Repository](#step-1-add-helm-repository)
+- [Step 2: Create Namespace](#step-2-create-namespace)
+- [Step 3: Deploy Grafana Loki](#step-3-deploy-grafana-loki)
+  - [3.1 Create Loki Values File](#31-create-loki-values-file)
+  - [3.2 Install Loki](#32-install-loki)
+  - [3.3 Verify Loki Installation](#33-verify-loki-installation)
+- [Step 4: Deploy Grafana Alloy](#step-4-deploy-grafana-alloy)
+  - [4.1 Create Alloy Values File](#41-create-alloy-values-file)
+  - [4.2 Install Alloy](#42-install-alloy)
+  - [4.3 Verify Alloy Installation](#43-verify-alloy-installation)
+- [Step 5: Deploy Sample Application](#step-5-deploy-sample-application)
+  - [5.1 Create Sample Application](#51-create-sample-application)
+  - [5.2 Verify Sample Application](#52-verify-sample-application)
+  - [5.3 Check Log Files in Pods](#53-check-log-files-in-pods)
+- [Step 6: Deploy and Configure Grafana](#step-6-deploy-and-configure-grafana)
+  - [6.1 Deploy Grafana (Optional)](#61-deploy-grafana-optional)
+  - [6.2 Access Grafana](#62-access-grafana)
+    - [Option A: Using Port-Forward (for new Grafana installation)](#option-a-using-port-forward-for-new-grafana-installation)
+    - [Option B: Using Existing Grafana Instance](#option-b-using-existing-grafana-instance)
+  - [6.3 Add Loki Data Source (for existing Grafana instances)](#63-add-loki-data-source-for-existing-grafana-instances)
+  - [6.4 Verify Grafana Installation](#64-verify-grafana-installation)
+  - [6.5 Query Logs](#65-query-logs)
+  - [6.5.1 Testing Custom Log Queries](#651-testing-custom-log-queries)
+  - [6.6 Expected Grafana Explore Interface](#66-expected-grafana-explore-interface)
+- [Step 7: Generate Additional Test Logs](#step-7-generate-additional-test-logs)
+  - [7.1 Create Log Generator](#71-create-log-generator)
+  - [7.2 Generate Error Logs](#72-generate-error-logs)
+- [Step 8: Verification and Troubleshooting](#step-8-verification-and-troubleshooting)
+  - [8.1 Check All Components](#81-check-all-components)
+  - [8.2 Check Loki Logs](#82-check-loki-logs)
+  - [8.3 Check Alloy Logs](#83-check-alloy-logs)
+  - [8.4 Test Loki API](#84-test-loki-api)
+  - [8.5 Command Line Testing - Add/Get Logs](#85-command-line-testing---addget-logs)
+    - [8.5.1 Test Adding Logs to Loki](#851-test-adding-logs-to-loki)
+    - [8.5.2 Test Retrieving Logs from Loki](#852-test-retrieving-logs-from-loki)
+    - [8.5.3 Advanced LogQL Query Examples](#853-advanced-logql-query-examples)
+    - [8.5.4 Test Script for Bulk Log Generation](#854-test-script-for-bulk-log-generation)
+    - [8.5.5 Verify Test Results](#855-verify-test-results)
+- [Step 9: Cleanup (Optional)](#step-9-cleanup-optional)
+- [Important Notes](#important-notes)
+- [Next Steps](#next-steps)
+
+### ✅ What's Working:
+- **Loki**: Single binary deployment with multi-tenancy **disabled** for simplicity
+- **Grafana**: Web interface accessible at http://localhost:3000 
+- **Grafana Alloy**: Log collection from all AKS nodes
+- **Volume Limits**: Configured and enabled
+- **Authentication**: Simplified setup without tenant headers
+- **Log Ingestion**: Successfully tested with push/query operations
+
+### 🔧 Final Configuration:
+- Loki API: `http://localhost:3100` (via port-forward)
+- Grafana UI: `http://localhost:3000` (via port-forward)
+- Multi-tenancy: **DISABLED** for easier management
+- Storage: Filesystem-based with 10GB persistent volume
+- Authentication: No tenant headers required
+
+### 🚀 Next Steps:
+1. **Access Grafana**: Open http://localhost:3000 in your browser
+2. **Login**: Use admin/admin123 (configured password)
+3. **View Logs**: Navigate to Explore > Loki datasource
+4. **Query Examples**: Try `{job="test"}` or `{namespace="loki"}` or `{container="loki"}`
+
+### 🔍 **Key Fix Applied:**
+The "no org id" error was resolved by **disabling multi-tenancy** in Loki (`auth_enabled: false`). This simplifies the setup and removes the need for X-Scope-OrgID headers, making it easier to use for development and testing purposes.
+
+### 📸 **Expected Result:**
+After completing the setup, you should be able to access and query logs through Grafana's Explore section.
+
+## 📋 Comprehensive Grafana Loki Setup Guide for AKS
 
 - **Log Aggregation**: Grafana Loki
 - **Log Collection Agent**: Grafana Alloy (modern replacement for Promtail)
@@ -11,10 +96,105 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 
 ## Prerequisites
 
-- AKS cluster up and running
-- kubectl configured to access your AKS cluster
-- Helm 3.x installed on your Windows machine
-- Command Prompt (CMD) access
+Before you begin, ensure you have:
+- Azure CLI installed and configured
+- An active Azure subscription
+- kubectl installed and configured
+- Helm 3.x installed on your machine
+- Command Prompt (CMD) or PowerShell access (for Windows users)
+
+## Create AKS Cluster
+
+If you don't have an existing AKS cluster, follow these steps to create one:
+
+### Set Environment Variables
+
+**For Windows Command Prompt (CMD):**
+```cmd
+set RESOURCE_GROUP=aks-logging-demo
+set AKS_NAME=aks-logging-demo
+set LOCATION=eastus
+```
+
+**For PowerShell:**
+```powershell
+$RESOURCE_GROUP="aks-logging-demo"
+$AKS_NAME="aks-logging-demo"
+$LOCATION="eastus"
+```
+
+**For Linux/macOS/WSL:**
+```bash
+export RESOURCE_GROUP=aks-logging-demo
+export AKS_NAME=aks-logging-demo
+export LOCATION=eastus
+```
+
+### Create Resource Group
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az group create --name %RESOURCE_GROUP% --location %LOCATION%
+```
+
+**For PowerShell:**
+```powershell
+az group create --name $RESOURCE_GROUP --location $LOCATION
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az group create --name $RESOURCE_GROUP --location $LOCATION
+```
+
+### Create AKS Cluster
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az aks create --resource-group %RESOURCE_GROUP% --name %AKS_NAME% --node-count 2 --generate-ssh-keys
+```
+
+**For PowerShell:**
+```powershell
+az aks create --resource-group $RESOURCE_GROUP --name $AKS_NAME --node-count 2 --generate-ssh-keys
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az aks create --resource-group $RESOURCE_GROUP --name $AKS_NAME --node-count 2 --generate-ssh-keys
+```
+
+### Get Kubeconfig
+
+**For Windows Command Prompt (CMD):**
+```cmd
+az aks get-credentials --resource-group %RESOURCE_GROUP% --name %AKS_NAME%
+```
+
+**For PowerShell:**
+```powershell
+az aks get-credentials --resource-group $RESOURCE_GROUP --name $AKS_NAME
+```
+
+**For Linux/macOS/WSL:**
+```bash
+az aks get-credentials --resource-group $RESOURCE_GROUP --name $AKS_NAME
+```
+
+### Verify AKS Cluster
+
+Check that your AKS cluster is running and kubectl is configured correctly:
+
+```cmd
+kubectl get nodes
+kubectl get pods -A
+```
+
+You should see your AKS nodes in Ready state and system pods running.
+
+## Prerequisites for Helm and Kubernetes Tools
+
+Now that you have an AKS cluster running, ensure you also have:
 
 ## Step 1: Add Helm Repository
 
@@ -228,6 +408,9 @@ alloy:
       loki.write "loki" {
         endpoint {
           url = "http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push"
+          headers = {
+            "X-Scope-OrgID" = "tenant1",
+          }
         }
       }
 
@@ -281,7 +464,7 @@ You should see one Alloy pod running on each node in your AKS cluster.
 Create a sample application to generate logs:
 
 ```cmd
-kubectl create deployment sample-app --image=busybox --replicas=2 -n loki -- /bin/sh -c "while true; do echo 'Sample log message from pod:' $(hostname) ' at ' $(date); sleep 10; done"
+kubectl create deployment sample-app --image=busybox --replicas=2 -n loki -- /bin/sh -c "mkdir -p /private/logs; while true; do LOGFILE='/private/logs/'$(date +'%Y.%m.%d-%H:%M').log; echo 'Sample log message from pod:' $(hostname) ' at ' $(date) >> $LOGFILE; sleep 10; done"
 ```
 
 ### 5.2 Verify Sample Application
@@ -293,13 +476,115 @@ kubectl get pods -n loki -l app=sample-app
 kubectl logs -f deployment/sample-app -n loki
 ```
 
-## Step 6: Configure Grafana Data Source
+### 5.3 Check Log Files in Pods
 
-### 6.1 Access Grafana
+Remote into one of the sample application pods to verify log files are being created:
+
+```cmd
+kubectl exec -it deployment/sample-app -n loki -- /bin/sh
+```
+
+Once inside the pod, check the log files:
+
+```sh
+# List the log files in the private/logs directory
+ls -la /private/logs/
+
+# Check the content of the latest log file
+cat /private/logs/*.log
+
+# Monitor log files in real-time
+tail -f /private/logs/*.log
+```
+
+To exit the pod shell, type `exit`.
+
+## Step 6: Deploy and Configure Grafana
+
+### 6.1 Deploy Grafana (Optional)
+
+If you don't have an existing Grafana instance, deploy one using Helm:
+
+```cmd
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+```
+
+Create a `grafana.yaml` file:
+
+```yaml
+# grafana.yaml
+persistence:
+  enabled: true
+  size: 10Gi
+
+adminPassword: admin123
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+
+# Configure data sources
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+    - name: Loki
+      type: loki
+      url: http://loki-gateway.loki.svc.cluster.local
+      access: proxy
+      isDefault: true
+      httpHeaderName1: X-Scope-OrgID
+      httpHeaderValue1: tenant1
+
+# Security context
+securityContext:
+  runAsUser: 472
+  runAsGroup: 472
+  fsGroup: 472
+
+# Resources
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+```
+
+Install Grafana:
+
+```cmd
+helm install grafana grafana/grafana -n loki -f grafana.yaml
+```
+
+### 6.2 Access Grafana
+
+#### Option A: Using Port-Forward (for new Grafana installation)
+
+Forward the Grafana port to your local machine:
+
+```cmd
+kubectl port-forward svc/grafana 3000:80 -n loki
+```
+
+Access Grafana at `http://localhost:3000` with:
+- Username: `admin`
+- Password: `admin123`
+
+#### Option B: Using Existing Grafana Instance
 
 If you have an existing Grafana instance, access it through your preferred method (port-forward, ingress, etc.).
 
-### 6.2 Add Loki Data Source
+### 6.3 Add Loki Data Source (for existing Grafana instances)
+
+**Note**: If you deployed Grafana using the steps above, Loki is already configured as a data source. Skip to section 6.4.
+
+For existing Grafana instances, manually add the Loki data source:
 
 1. Navigate to **Configuration** > **Data Sources**
 2. Click **Add data source**
@@ -308,9 +593,19 @@ If you have an existing Grafana instance, access it through your preferred metho
    - **Name**: `Loki`
    - **URL**: `http://loki-gateway.loki.svc.cluster.local`
    - **Access**: `Server (default)`
+   - **HTTP Headers**: Add `X-Scope-OrgID` with value `tenant1`
 5. Click **Save & Test**
 
-### 6.3 Query Logs
+### 6.4 Verify Grafana Installation
+
+Check that Grafana is running:
+
+```cmd
+kubectl get pods -n loki -l app.kubernetes.io/name=grafana
+kubectl get svc -n loki -l app.kubernetes.io/name=grafana
+```
+
+### 6.5 Query Logs
 
 Navigate to **Explore** and try the following LogQL queries:
 
@@ -327,6 +622,49 @@ Navigate to **Explore** and try the following LogQL queries:
 # Logs from Alloy
 {namespace="loki", container="alloy"}
 ```
+
+### 6.5.1 Testing Custom Log Queries
+
+After setting up your sample application, try these specific queries in Grafana Explore:
+
+```logql
+# Try these queries in Grafana Explore
+{namespace="loki"}
+{container="sample-app"}
+{pod=~"sample-app-.*"}
+
+# Additional useful queries for troubleshooting
+{namespace="loki", container="busybox"}
+{job="loki.source.kubernetes.pod_logs"}
+{namespace="loki"} |= "Sample log message"
+{pod=~"sample-app-.*"} |= "Sample log message"
+```
+
+**Expected Results:**
+- You should see log entries from your sample application pods
+- Each log entry will show timestamp, pod name, and the sample message
+- Logs should appear in real-time as the sample app generates them every 10 seconds
+
+![Grafana Explore - Loki application logs](/images/application-log.png)
+
+### 6.6 Expected Grafana Explore Interface
+
+Once you've successfully set up the Loki stack and configured Grafana, you should be able to see logs in the Explore section:
+
+![Grafana Explore - Loki Logs](images/explore.png)
+
+*This screenshot shows the Grafana Explore interface with:*
+- **Left Panel**: LogQL query editor with example queries
+- **Main Panel**: Log entries with timestamps, labels, and log messages
+- **Filters**: Ability to filter by time range, labels, and search terms
+- **Log Details**: Expandable log entries showing full context and metadata
+
+**Key Features Visible:**
+- Real-time log streaming from your AKS cluster
+- Structured log display with syntax highlighting
+- Label-based filtering and searching
+- Time-based navigation and log context
+- Integration with Kubernetes metadata (pod names, namespaces, containers)
 
 ## Step 7: Generate Additional Test Logs
 
@@ -386,6 +724,131 @@ Then in another terminal, test the API:
 curl -G -s "http://localhost:3100/loki/api/v1/label" | jq
 ```
 
+### 8.5 Command Line Testing - Add/Get Logs
+
+#### 8.5.1 Test Adding Logs to Loki
+
+**PowerShell Commands:**
+
+```powershell
+# Test adding a simple log entry
+$timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"environment`": `"dev`"}, `"values`": [[`"$timestamp`", `"Hello from command line test`"]]}]}"
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
+
+# Test adding multiple log entries
+$timestamp1 = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+$timestamp2 = ($timestamp1 + 1000000)
+$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"level`": `"info`"}, `"values`": [[`"$timestamp1`", `"First log message`"], [`"$timestamp2`", `"Second log message`"]]}]}"
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
+```
+
+**CMD/Curl Commands:**
+
+```cmd
+REM Test adding a simple log entry
+curl -H "Content-Type: application/json" -H "X-Scope-OrgID: tenant1" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"test-cli\"}, \"values\": [[\"1752849155074000000\", \"Hello from curl test\"]]}]}" http://localhost:3100/loki/api/v1/push
+```
+
+#### 8.5.2 Test Retrieving Logs from Loki
+
+**PowerShell Commands:**
+
+```powershell
+# Get all labels available
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/labels" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
+
+# Query logs by job
+$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
+```
+
+**CMD/Curl Commands:**
+
+```cmd
+REM Get all available labels
+curl -H "X-Scope-OrgID: tenant1" -s "http://localhost:3100/loki/api/v1/labels"
+
+REM Query logs by job
+curl -H "X-Scope-OrgID: tenant1" -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"}"
+```
+
+#### 8.5.3 Advanced LogQL Query Examples
+
+**Complex LogQL Queries:**
+
+```logql
+# Search for specific text in logs
+{namespace="loki"} |= "error"
+
+# JSON log parsing
+{job="test-cli"} | json
+
+# Log metrics (count logs over time)
+count_over_time({namespace="loki"}[5m])
+
+# Rate calculation
+rate({namespace="loki"}[5m])
+```
+
+#### 8.5.4 Test Script for Bulk Log Generation
+
+**PowerShell Script:**
+
+```powershell
+# Generate bulk test logs
+for ($i = 1; $i -le 10; $i++) {
+    $timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
+    $level = @("info", "warn", "error", "debug")[(Get-Random -Maximum 4)]
+    $component = @("api", "database", "auth", "frontend")[(Get-Random -Maximum 4)]
+    $message = "Test log entry $i from component $component"
+    
+    $body = "{`"streams`": [{`"stream`": {`"job`": `"bulk-test`", `"level`": `"$level`", `"component`": `"$component`"}, `"values`": [[`"$timestamp`", `"$message`"]]}]}"
+    
+    try {
+        Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
+        Write-Host "Successfully sent log entry $i"
+    } catch {
+        Write-Host "Failed to send log entry $i: $_"
+    }
+    
+    Start-Sleep -Seconds 1
+}
+```
+
+#### 8.5.5 Verify Test Results
+
+**Check if logs were ingested:**
+
+```powershell
+# Count logs by job
+$query = [System.Web.HttpUtility]::UrlEncode('count_over_time({job="test-cli"}[1h])')
+$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
+$response.Content | ConvertFrom-Json | ConvertTo-Json -Depth 10
+```
+
+**Expected Response Format:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "resultType": "streams",
+    "result": [
+      {
+        "stream": {
+          "job": "test-cli",
+          "level": "info"
+        },
+        "values": [
+          ["1752849155074000000", "Hello from command line test"]
+        ]
+      }
+    ]
+  }
+}
+```
+
 ## Step 9: Cleanup (Optional)
 
 To remove the entire stack:
@@ -393,6 +856,7 @@ To remove the entire stack:
 ```cmd
 helm uninstall alloy -n loki
 helm uninstall loki -n loki
+helm uninstall grafana -n loki
 kubectl delete deployment sample-app -n loki
 kubectl delete pod log-generator -n loki
 kubectl delete pod error-generator -n loki
@@ -406,6 +870,7 @@ kubectl delete namespace loki
 - The **singleBinary** deployment mode simplifies the setup but is not recommended for production use
 - **Filesystem storage** is used for simplicity; for production, consider using object storage like Azure Blob Storage
 - The configuration explicitly disables scalable components to pass Helm chart validation rules
+- **Multi-tenancy** is enabled with tenant ID "tenant1" - ensure you include the proper headers when querying
 
 ## Next Steps
 
@@ -414,5 +879,7 @@ kubectl delete namespace loki
 - Implement log-based metrics
 - Configure authentication and authorization
 - Set up persistent storage for production workloads
+- Scale to multiple replicas for high availability
+- Implement proper monitoring and alerting
 
 This guide provides a solid foundation for getting started with Grafana Loki on AKS. You can now collect, aggregate, and query logs from your Kubernetes cluster using the powerful LogQL query language.
