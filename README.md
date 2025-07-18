@@ -1,0 +1,418 @@
+# Grafana Loki Logging Stack Setup Guide for AKS
+
+This guide provides step-by-step instructions for setting up a comprehensive logging stack using Grafana Loki and Grafana Alloy on Azure Kubernetes Service (AKS).
+
+## Technology Stack
+
+- **Log Aggregation**: Grafana Loki
+- **Log Collection Agent**: Grafana Alloy (modern replacement for Promtail)
+- **Visualization**: Grafana
+- **Deployment**: Helm
+
+## Prerequisites
+
+- AKS cluster up and running
+- kubectl configured to access your AKS cluster
+- Helm 3.x installed on your Windows machine
+- Command Prompt (CMD) access
+
+## Step 1: Add Helm Repository
+
+First, add the Grafana Helm repository:
+
+```cmd
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+```
+
+## Step 2: Create Namespace
+
+Create a dedicated namespace for the Loki stack:
+
+```cmd
+kubectl create namespace loki
+```
+
+## Step 3: Deploy Grafana Loki
+
+### 3.1 Create Loki Values File
+
+Create the `loki-values.yaml` file with the following configuration:
+
+```yaml
+# loki-values.yaml
+# Force single binary deployment mode
+deploymentMode: SingleBinary
+
+loki:
+  # Configure storage schema and storage config for filesystem
+  schemaConfig:
+    configs:
+      - from: 2020-10-24
+        store: boltdb-shipper
+        object_store: filesystem
+        schema: v11
+        index:
+          prefix: index_
+          period: 24h
+  
+  # Configure storage
+  storage:
+    type: filesystem
+    filesystem:
+      chunks_directory: /var/loki/chunks
+      rules_directory: /var/loki/rules
+    bucketNames: {}
+
+  # Configure storage config
+  storageConfig:
+    boltdb_shipper:
+      active_index_directory: /var/loki/boltdb-shipper-active
+      cache_location: /var/loki/boltdb-shipper-cache
+      cache_ttl: 24h
+      shared_store: filesystem
+    filesystem:
+      directory: /var/loki/chunks
+
+# Single binary configuration
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Explicitly disable all scalable components
+read:
+  replicas: 0
+
+write:
+  replicas: 0
+
+backend:
+  replicas: 0
+
+# Configure gateway
+gateway:
+  enabled: true
+  replicas: 1
+  service:
+    type: ClusterIP
+    port: 80
+
+# Test configuration
+test:
+  enabled: true
+
+# Monitoring configuration
+monitoring:
+  dashboards:
+    enabled: false
+  rules:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+```
+
+### 3.2 Install Loki
+
+Deploy Loki using Helm:
+
+```cmd
+helm install loki grafana/loki -n loki -f loki.yaml
+```
+
+### 3.3 Verify Loki Installation
+
+Check that Loki pods are running:
+
+```cmd
+kubectl get pods -n loki -l app.kubernetes.io/name=loki
+kubectl get svc -n loki
+```
+
+Wait for all pods to be in `Running` state before proceeding.
+
+## Step 4: Deploy Grafana Alloy
+
+### 4.1 Create Alloy Values File
+
+Create the `alloy.yaml` file with the following configuration:
+
+```yaml
+# alloy.yaml
+alloy:
+  clustering:
+    enabled: false
+  
+  # Configure Alloy to run as DaemonSet for log collection
+  controller:
+    type: daemonset
+    
+  # Service account configuration
+  serviceAccount:
+    create: true
+    name: alloy
+
+  # Configure resources
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # Configure log collection
+  configMap:
+    content: |
+      // Discover Kubernetes pods
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+      
+      // Discover Kubernetes nodes
+      discovery.kubernetes "nodes" {
+        role = "node"
+      }
+      
+      // Relabel pods
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          target_label  = "__host__"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          target_label  = "__path__"
+          separator     = "/"
+          replacement   = "/var/log/pods/*$1/*.log"
+        }
+      }
+      
+      // Collect logs from pods
+      loki.source.kubernetes "pod_logs" {
+        targets    = discovery.relabel.pod_logs.output
+        forward_to = [loki.write.loki.receiver]
+      }
+      
+      // Write logs to Loki
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push"
+        }
+      }
+
+  # Mount necessary volumes for log collection
+  extraVolumes:
+    - name: varlog
+      hostPath:
+        path: /var/log
+    - name: varlibdockercontainers
+      hostPath:
+        path: /var/lib/docker/containers
+  
+  extraVolumeMounts:
+    - name: varlog
+      mountPath: /var/log
+      readOnly: true
+    - name: varlibdockercontainers
+      mountPath: /var/lib/docker/containers
+      readOnly: true
+
+  # Security context for reading logs
+  securityContext:
+    privileged: true
+    runAsUser: 0
+    runAsGroup: 0
+```
+
+### 4.2 Install Alloy
+
+Deploy Alloy using Helm:
+
+```cmd
+helm install alloy grafana/alloy -n loki -f alloy.yaml
+```
+
+### 4.3 Verify Alloy Installation
+
+Check that Alloy pods are running on all nodes:
+
+```cmd
+kubectl get pods -n loki -l app.kubernetes.io/name=alloy
+kubectl get daemonset -n loki
+```
+
+You should see one Alloy pod running on each node in your AKS cluster.
+
+## Step 5: Deploy Sample Application
+
+### 5.1 Create Sample Application
+
+Create a sample application to generate logs:
+
+```cmd
+kubectl create deployment sample-app --image=busybox --replicas=2 -n loki -- /bin/sh -c "while true; do echo 'Sample log message from pod:' $(hostname) ' at ' $(date); sleep 10; done"
+```
+
+### 5.2 Verify Sample Application
+
+Check that the sample application is running:
+
+```cmd
+kubectl get pods -n loki -l app=sample-app
+kubectl logs -f deployment/sample-app -n loki
+```
+
+## Step 6: Configure Grafana Data Source
+
+### 6.1 Access Grafana
+
+If you have an existing Grafana instance, access it through your preferred method (port-forward, ingress, etc.).
+
+### 6.2 Add Loki Data Source
+
+1. Navigate to **Configuration** > **Data Sources**
+2. Click **Add data source**
+3. Select **Loki**
+4. Configure the data source with the following settings:
+   - **Name**: `Loki`
+   - **URL**: `http://loki-gateway.loki.svc.cluster.local`
+   - **Access**: `Server (default)`
+5. Click **Save & Test**
+
+### 6.3 Query Logs
+
+Navigate to **Explore** and try the following LogQL queries:
+
+```logql
+# All logs from the loki namespace
+{namespace="loki"}
+
+# Logs from the sample application
+{namespace="loki", pod=~"sample-app-.*"}
+
+# Logs from Loki itself
+{namespace="loki", container="loki"}
+
+# Logs from Alloy
+{namespace="loki", container="alloy"}
+```
+
+## Step 7: Generate Additional Test Logs
+
+### 7.1 Create Log Generator
+
+Create a more verbose log generator for testing:
+
+```cmd
+kubectl run log-generator --image=busybox --restart=Never -n loki -- /bin/sh -c "for i in $(seq 1 100); do echo 'Test log entry number:' $i ' from ' $(hostname) ' at ' $(date); sleep 5; done"
+```
+
+### 7.2 Generate Error Logs
+
+Create a pod that generates error logs:
+
+```cmd
+kubectl run error-generator --image=busybox --restart=Never -n loki -- /bin/sh -c "while true; do echo 'ERROR: This is a test error message from ' $(hostname) ' at ' $(date) >&2; sleep 15; done"
+```
+
+## Step 8: Verification and Troubleshooting
+
+### 8.1 Check All Components
+
+Verify all components are running:
+
+```cmd
+kubectl get all -n loki
+```
+
+### 8.2 Check Loki Logs
+
+If you encounter issues, check the Loki logs:
+
+```cmd
+kubectl logs -l app.kubernetes.io/name=loki -n loki
+```
+
+### 8.3 Check Alloy Logs
+
+Check Alloy logs for any collection issues:
+
+```cmd
+kubectl logs -l app.kubernetes.io/name=alloy -n loki
+```
+
+### 8.4 Test Loki API
+
+Test if Loki is accepting logs:
+
+```cmd
+kubectl port-forward svc/loki-gateway 3100:80 -n loki
+```
+
+Then in another terminal, test the API:
+
+```cmd
+curl -G -s "http://localhost:3100/loki/api/v1/label" | jq
+```
+
+## Step 9: Cleanup (Optional)
+
+To remove the entire stack:
+
+```cmd
+helm uninstall alloy -n loki
+helm uninstall loki -n loki
+kubectl delete deployment sample-app -n loki
+kubectl delete pod log-generator -n loki
+kubectl delete pod error-generator -n loki
+kubectl delete namespace loki
+```
+
+## Important Notes
+
+- **Grafana Alloy** is the modern replacement for Promtail and provides better performance and more features
+- This configuration is designed for **getting started** and **non-production** environments
+- The **singleBinary** deployment mode simplifies the setup but is not recommended for production use
+- **Filesystem storage** is used for simplicity; for production, consider using object storage like Azure Blob Storage
+- The configuration explicitly disables scalable components to pass Helm chart validation rules
+
+## Next Steps
+
+- Configure log retention policies
+- Set up alerting based on log patterns
+- Implement log-based metrics
+- Configure authentication and authorization
+- Set up persistent storage for production workloads
+
+This guide provides a solid foundation for getting started with Grafana Loki on AKS. You can now collect, aggregate, and query logs from your Kubernetes cluster using the powerful LogQL query language.

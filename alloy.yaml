@@ -1,0 +1,103 @@
+# alloy-values.yaml
+alloy:
+  clustering:
+    enabled: false
+  
+  # Configure Alloy to run as DaemonSet for log collection
+  controller:
+    type: daemonset
+    
+  # Service account configuration
+  serviceAccount:
+    create: true
+    name: alloy
+
+  # Configure resources
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # Configure log collection
+  configMap:
+    content: |
+      // Discover Kubernetes pods
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+      
+      // Discover Kubernetes nodes
+      discovery.kubernetes "nodes" {
+        role = "node"
+      }
+      
+      // Relabel pods
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          target_label  = "__host__"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          target_label  = "__path__"
+          separator     = "/"
+          replacement   = "/var/log/pods/*$1/*.log"
+        }
+      }
+      
+      // Collect logs from pods
+      loki.source.kubernetes "pod_logs" {
+        targets    = discovery.relabel.pod_logs.output
+        forward_to = [loki.write.loki.receiver]
+      }
+      
+      // Write logs to Loki
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki-gateway.loki-stack.svc.cluster.local/loki/api/v1/push"
+        }
+      }
+
+  # Mount necessary volumes for log collection
+  extraVolumes:
+    - name: varlog
+      hostPath:
+        path: /var/log
+    - name: varlibdockercontainers
+      hostPath:
+        path: /var/lib/docker/containers
+  
+  extraVolumeMounts:
+    - name: varlog
+      mountPath: /var/log
+      readOnly: true
+    - name: varlibdockercontainers
+      mountPath: /var/lib/docker/containers
+      readOnly: true
+
+  # Security context for reading logs
+  securityContext:
+    privileged: true
+    runAsUser: 0
+    runAsGroup: 0
