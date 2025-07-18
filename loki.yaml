@@ -1,4 +1,4 @@
-# loki-values.yaml
+# loki.yaml
 # Force single binary deployment mode
 # deploymentMode: SingleBinary
 

@@ -316,13 +316,104 @@ tail -f /private/logs/*.log
 
 To exit the pod shell, type `exit`.
 
-## Step 6: Configure Grafana Data Source
+## Step 6: Deploy and Configure Grafana
 
-### 6.1 Access Grafana
+### 6.1 Deploy Grafana (Optional)
+
+If you don't have an existing Grafana instance, deploy one using Helm:
+
+```cmd
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+```
+
+Create a `grafana.yaml` file:
+
+```yaml
+# grafana.yaml
+persistence:
+  enabled: true
+  size: 10Gi
+
+adminPassword: admin123
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+
+# Configure data sources
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+    - name: Loki
+      type: loki
+      url: http://loki-gateway.loki.svc.cluster.local
+      access: proxy
+      isDefault: true
+
+# Configure dashboards
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+    - name: 'default'
+      orgId: 1
+      folder: ''
+      type: file
+      disableDeletion: false
+      editable: true
+      options:
+        path: /var/lib/grafana/dashboards/default
+
+# Security context
+securityContext:
+  runAsUser: 472
+  runAsGroup: 472
+  fsGroup: 472
+
+# Resources
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+```
+
+Install Grafana:
+
+```cmd
+helm install grafana grafana/grafana -n loki -f grafana.yaml
+```
+
+### 6.2 Access Grafana
+
+#### Option A: Using Port-Forward (for new Grafana installation)
+
+Forward the Grafana port to your local machine:
+
+```cmd
+kubectl port-forward svc/grafana 3000:80 -n loki
+```
+
+Access Grafana at `http://localhost:3000` with:
+- Username: `admin`
+- Password: `admin123`
+
+#### Option B: Using Existing Grafana Instance
 
 If you have an existing Grafana instance, access it through your preferred method (port-forward, ingress, etc.).
 
-### 6.2 Add Loki Data Source
+### 6.3 Add Loki Data Source (for existing Grafana instances)
+
+**Note**: If you deployed Grafana using the steps above, Loki is already configured as a data source. Skip to section 6.4.
+
+For existing Grafana instances, manually add the Loki data source:
 
 1. Navigate to **Configuration** > **Data Sources**
 2. Click **Add data source**
@@ -333,7 +424,16 @@ If you have an existing Grafana instance, access it through your preferred metho
    - **Access**: `Server (default)`
 5. Click **Save & Test**
 
-### 6.3 Query Logs
+### 6.4 Verify Grafana Installation
+
+Check that Grafana is running:
+
+```cmd
+kubectl get pods -n loki -l app.kubernetes.io/name=grafana
+kubectl get svc -n loki -l app.kubernetes.io/name=grafana
+```
+
+### 6.5 Query Logs
 
 Navigate to **Explore** and try the following LogQL queries:
 
@@ -416,6 +516,7 @@ To remove the entire stack:
 ```cmd
 helm uninstall alloy -n loki
 helm uninstall loki -n loki
+helm uninstall grafana -n loki
 kubectl delete deployment sample-app -n loki
 kubectl delete pod log-generator -n loki
 kubectl delete pod error-generator -n loki

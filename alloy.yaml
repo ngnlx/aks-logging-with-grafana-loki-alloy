@@ -1,4 +1,4 @@
-# alloy-values.yaml
+# alloy.yaml
 alloy:
   clustering:
     enabled: false
