@@ -17,7 +17,7 @@ This guide provides step-by-step instructions for setting up a comprehensive log
   - [Create AKS Cluster](#create-aks-cluster-1)
   - [Get Kubeconfig](#get-kubeconfig)
   - [Verify AKS Cluster](#verify-aks-cluster)
-- [Prerequisites (Continued)](#prerequisites-continued)
+- [Prerequisites for Helm and Kubernetes Tools](#prerequisites-for-helm-and-kubernetes-tools)
 - [Step 1: Add Helm Repository](#step-1-add-helm-repository)
 - [Step 2: Create Namespace](#step-2-create-namespace)
 - [Step 3: Deploy Grafana Loki](#step-3-deploy-grafana-loki)
@@ -99,8 +99,9 @@ After completing the setup, you should be able to access and query logs through 
 Before you begin, ensure you have:
 - Azure CLI installed and configured
 - An active Azure subscription
-- Helm 3.x installed on your Windows machine
-- Command Prompt (CMD) or PowerShell access
+- kubectl installed and configured
+- Helm 3.x installed on your machine
+- Command Prompt (CMD) or PowerShell access (for Windows users)
 
 ## Create AKS Cluster
 
@@ -191,7 +192,7 @@ kubectl get pods -A
 
 You should see your AKS nodes in Ready state and system pods running.
 
-## Prerequisites (Continued)
+## Prerequisites for Helm and Kubernetes Tools
 
 Now that you have an AKS cluster running, ensure you also have:
 
