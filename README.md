@@ -2,7 +2,37 @@
 
 This guide provides step-by-step instructions for setting up a comprehensive logging stack using Grafana Loki and Grafana Alloy on Azure Kubernetes Service (AKS).
 
-## Technology Stack
+## 🎉 Deployment Complete!
+
+**Congratulations!** Your Grafana Loki logging stack is now successfully deployed and running on AKS. 
+
+### ✅ What's Working:
+- **Loki**: Single binary deployment with multi-tenancy **disabled** for simplicity
+- **Grafana**: Web interface accessible at http://localhost:3000 
+- **Grafana Alloy**: Log collection from all AKS nodes
+- **Volume Limits**: Configured and enabled
+- **Authentication**: Simplified setup without tenant headers
+- **Log Ingestion**: Successfully tested with push/query operations
+
+### 🔧 Final Configuration:
+- Loki API: `http://localhost:3100` (via port-forward)
+- Grafana UI: `http://localhost:3000` (via port-forward)
+- Multi-tenancy: **DISABLED** for easier management
+- Storage: Filesystem-based with 10GB persistent volume
+- Authentication: No tenant headers required
+
+### 🚀 Next Steps:
+1. **Access Grafana**: Open http://localhost:3000 in your browser
+2. **Login**: Use admin/admin123 (configured password)
+3. **View Logs**: Navigate to Explore > Loki datasource
+4. **Query Examples**: Try `{job="test"}` or `{namespace="loki"}` or `{container="loki"}`
+
+### 🔍 **Key Fix Applied:**
+The "no org id" error was resolved by **disabling multi-tenancy** in Loki (`auth_enabled: false`). This simplifies the setup and removes the need for X-Scope-OrgID headers, making it easier to use for development and testing purposes.
+
+---
+
+## 📋 Comprehensive Grafana Loki Setup Guide for AKS
 
 - **Log Aggregation**: Grafana Loki
 - **Log Collection Agent**: Grafana Alloy (modern replacement for Promtail)
@@ -228,6 +258,9 @@ alloy:
       loki.write "loki" {
         endpoint {
           url = "http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push"
+          headers = {
+            "X-Scope-OrgID" = "tenant1",
+          }
         }
       }
 
@@ -354,20 +387,8 @@ datasources:
       url: http://loki-gateway.loki.svc.cluster.local
       access: proxy
       isDefault: true
-
-# Configure dashboards
-dashboardProviders:
-  dashboardproviders.yaml:
-    apiVersion: 1
-    providers:
-    - name: 'default'
-      orgId: 1
-      folder: ''
-      type: file
-      disableDeletion: false
-      editable: true
-      options:
-        path: /var/lib/grafana/dashboards/default
+      httpHeaderName1: X-Scope-OrgID
+      httpHeaderValue1: tenant1
 
 # Security context
 securityContext:

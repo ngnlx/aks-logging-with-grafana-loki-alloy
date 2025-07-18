@@ -22,20 +22,9 @@ datasources:
       url: http://loki-gateway.loki.svc.cluster.local
       access: proxy
       isDefault: true
-
-# Configure dashboards
-dashboardProviders:
-  dashboardproviders.yaml:
-    apiVersion: 1
-    providers:
-    - name: 'default'
-      orgId: 1
-      folder: ''
-      type: file
-      disableDeletion: false
-      editable: true
-      options:
-        path: /var/lib/grafana/dashboards/default
+      # Remove tenant headers since multi-tenancy is disabled
+      # httpHeaderName1: X-Scope-OrgID
+      # httpHeaderValue1: tenant1
 
 # Security context
 securityContext:
