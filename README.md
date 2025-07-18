@@ -2,6 +2,57 @@
 
 This guide provides step-by-step instructions for setting up a comprehensive logging stack using Grafana Loki and Grafana Alloy on Azure Kubernetes Service (AKS).
 
+## Table of Contents
+
+- [🎉 Deployment Complete!](#-deployment-complete)
+  - [✅ What's Working](#-whats-working)
+  - [🔧 Final Configuration](#-final-configuration)
+  - [🚀 Next Steps](#-next-steps)
+  - [🔍 Key Fix Applied](#-key-fix-applied)
+  - [📸 Expected Result](#-expected-result)
+- [📋 Comprehensive Grafana Loki Setup Guide for AKS](#-comprehensive-grafana-loki-setup-guide-for-aks)
+- [Prerequisites](#prerequisites)
+- [Step 1: Add Helm Repository](#step-1-add-helm-repository)
+- [Step 2: Create Namespace](#step-2-create-namespace)
+- [Step 3: Deploy Grafana Loki](#step-3-deploy-grafana-loki)
+  - [3.1 Create Loki Values File](#31-create-loki-values-file)
+  - [3.2 Install Loki](#32-install-loki)
+  - [3.3 Verify Loki Installation](#33-verify-loki-installation)
+- [Step 4: Deploy Grafana Alloy](#step-4-deploy-grafana-alloy)
+  - [4.1 Create Alloy Values File](#41-create-alloy-values-file)
+  - [4.2 Install Alloy](#42-install-alloy)
+  - [4.3 Verify Alloy Installation](#43-verify-alloy-installation)
+- [Step 5: Deploy Sample Application](#step-5-deploy-sample-application)
+  - [5.1 Create Sample Application](#51-create-sample-application)
+  - [5.2 Verify Sample Application](#52-verify-sample-application)
+  - [5.3 Check Log Files in Pods](#53-check-log-files-in-pods)
+- [Step 6: Deploy and Configure Grafana](#step-6-deploy-and-configure-grafana)
+  - [6.1 Deploy Grafana (Optional)](#61-deploy-grafana-optional)
+  - [6.2 Access Grafana](#62-access-grafana)
+    - [Option A: Using Port-Forward (for new Grafana installation)](#option-a-using-port-forward-for-new-grafana-installation)
+    - [Option B: Using Existing Grafana Instance](#option-b-using-existing-grafana-instance)
+  - [6.3 Add Loki Data Source (for existing Grafana instances)](#63-add-loki-data-source-for-existing-grafana-instances)
+  - [6.4 Verify Grafana Installation](#64-verify-grafana-installation)
+  - [6.5 Query Logs](#65-query-logs)
+  - [6.6 Expected Grafana Explore Interface](#66-expected-grafana-explore-interface)
+- [Step 7: Generate Additional Test Logs](#step-7-generate-additional-test-logs)
+  - [7.1 Create Log Generator](#71-create-log-generator)
+  - [7.2 Generate Error Logs](#72-generate-error-logs)
+- [Step 8: Verification and Troubleshooting](#step-8-verification-and-troubleshooting)
+  - [8.1 Check All Components](#81-check-all-components)
+  - [8.2 Check Loki Logs](#82-check-loki-logs)
+  - [8.3 Check Alloy Logs](#83-check-alloy-logs)
+  - [8.4 Test Loki API](#84-test-loki-api)
+  - [8.5 Command Line Testing - Add/Get Logs](#85-command-line-testing---addget-logs)
+    - [8.5.1 Test Adding Logs to Loki](#851-test-adding-logs-to-loki)
+    - [8.5.2 Test Retrieving Logs from Loki](#852-test-retrieving-logs-from-loki)
+    - [8.5.3 Advanced LogQL Query Examples](#853-advanced-logql-query-examples)
+    - [8.5.4 Test Script for Bulk Log Generation](#854-test-script-for-bulk-log-generation)
+    - [8.5.5 Verify Test Results](#855-verify-test-results)
+- [Step 9: Cleanup (Optional)](#step-9-cleanup-optional)
+- [Important Notes](#important-notes)
+- [Next Steps](#next-steps)
+
 ## 🎉 Deployment Complete!
 
 **Congratulations!** Your Grafana Loki logging stack is now successfully deployed and running on AKS. 
@@ -450,6 +501,7 @@ For existing Grafana instances, manually add the Loki data source:
    - **Name**: `Loki`
    - **URL**: `http://loki-gateway.loki.svc.cluster.local`
    - **Access**: `Server (default)`
+   - **HTTP Headers**: Add `X-Scope-OrgID` with value `tenant1`
 5. Click **Save & Test**
 
 ### 6.4 Verify Grafana Installation
@@ -566,28 +618,20 @@ curl -G -s "http://localhost:3100/loki/api/v1/label" | jq
 # Test adding a simple log entry
 $timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
 $body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"environment`": `"dev`"}, `"values`": [[`"$timestamp`", `"Hello from command line test`"]]}]}"
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
 
 # Test adding multiple log entries
 $timestamp1 = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
 $timestamp2 = ($timestamp1 + 1000000)
 $body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"level`": `"info`"}, `"values`": [[`"$timestamp1`", `"First log message`"], [`"$timestamp2`", `"Second log message`"]]}]}"
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
-
-# Test adding error logs
-$timestamp = [long]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) * 1000000
-$body = "{`"streams`": [{`"stream`": {`"job`": `"test-cli`", `"level`": `"error`", `"component`": `"api`"}, `"values`": [[`"$timestamp`", `"ERROR: Database connection failed`"]]}]}"
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
 ```
 
 **CMD/Curl Commands:**
 
 ```cmd
 REM Test adding a simple log entry
-curl -H "Content-Type: application/json" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"test-cli\"}, \"values\": [[\"1752849155074000000\", \"Hello from curl test\"]]}]}" http://localhost:3100/loki/api/v1/push
-
-REM Test adding logs with different labels
-curl -H "Content-Type: application/json" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"web-app\", \"level\": \"info\", \"pod\": \"web-1\"}, \"values\": [[\"1752849155074000000\", \"User login successful\"]]}]}" http://localhost:3100/loki/api/v1/push
+curl -H "Content-Type: application/json" -H "X-Scope-OrgID: tenant1" -X POST -d "{\"streams\": [{\"stream\": {\"job\": \"test-cli\"}, \"values\": [[\"1752849155074000000\", \"Hello from curl test\"]]}]}" http://localhost:3100/loki/api/v1/push
 ```
 
 #### 8.5.2 Test Retrieving Logs from Loki
@@ -596,72 +640,39 @@ curl -H "Content-Type: application/json" -X POST -d "{\"streams\": [{\"stream\":
 
 ```powershell
 # Get all labels available
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/labels" -UseBasicParsing
-
-# Get values for a specific label
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/label/job/values" -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/labels" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
 
 # Query logs by job
 $query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
-
-# Query logs with time range (last 1 hour)
-$end = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() * 1000000
-$start = ([DateTimeOffset]::Now.AddHours(-1)).ToUnixTimeMilliseconds() * 1000000
-$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query&start=$start&end=$end" -UseBasicParsing
-
-# Query logs with filtering
-$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"} |= "error"')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
-
-# Get log series information
-$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/series?match[]=$query" -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
 ```
 
 **CMD/Curl Commands:**
 
 ```cmd
 REM Get all available labels
-curl -s "http://localhost:3100/loki/api/v1/labels"
+curl -H "X-Scope-OrgID: tenant1" -s "http://localhost:3100/loki/api/v1/labels"
 
-REM Get values for job label
-curl -s "http://localhost:3100/loki/api/v1/label/job/values"
-
-REM Query all logs from test-cli job
-curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"}"
-
-REM Query logs with filtering
-curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"} |= \"error\""
-
-REM Query logs from specific namespace
-curl -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={namespace=\"loki\"}"
-
-REM Get instant query (latest logs)
-curl -G -s "http://localhost:3100/loki/api/v1/query" --data-urlencode "query={job=\"test-cli\"}"
+REM Query logs by job
+curl -H "X-Scope-OrgID: tenant1" -G -s "http://localhost:3100/loki/api/v1/query_range" --data-urlencode "query={job=\"test-cli\"}"
 ```
 
 #### 8.5.3 Advanced LogQL Query Examples
 
-**Complex LogQL Queries via PowerShell:**
+**Complex LogQL Queries:**
 
-```powershell
+```logql
 # Search for specific text in logs
-$query = [System.Web.HttpUtility]::UrlEncode('{namespace="loki"} |= "error"')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+{namespace="loki"} |= "error"
 
 # JSON log parsing
-$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"} | json')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+{job="test-cli"} | json
 
 # Log metrics (count logs over time)
-$query = [System.Web.HttpUtility]::UrlEncode('count_over_time({namespace="loki"}[5m])')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+count_over_time({namespace="loki"}[5m])
 
 # Rate calculation
-$query = [System.Web.HttpUtility]::UrlEncode('rate({namespace="loki"}[5m])')
-Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
+rate({namespace="loki"}[5m])
 ```
 
 #### 8.5.4 Test Script for Bulk Log Generation
@@ -679,7 +690,7 @@ for ($i = 1; $i -le 10; $i++) {
     $body = "{`"streams`": [{`"stream`": {`"job`": `"bulk-test`", `"level`": `"$level`", `"component`": `"$component`"}, `"values`": [[`"$timestamp`", `"$message`"]]}]}"
     
     try {
-        Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"} -UseBasicParsing
+        Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/push" -Method POST -Body $body -Headers @{"Content-Type"="application/json"; "X-Scope-OrgID"="tenant1"} -UseBasicParsing
         Write-Host "Successfully sent log entry $i"
     } catch {
         Write-Host "Failed to send log entry $i: $_"
@@ -696,12 +707,7 @@ for ($i = 1; $i -le 10; $i++) {
 ```powershell
 # Count logs by job
 $query = [System.Web.HttpUtility]::UrlEncode('count_over_time({job="test-cli"}[1h])')
-$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -UseBasicParsing
-$response.Content | ConvertFrom-Json | ConvertTo-Json -Depth 10
-
-# Get recent logs
-$query = [System.Web.HttpUtility]::UrlEncode('{job="test-cli"}')
-$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query&limit=10" -UseBasicParsing
+$response = Invoke-WebRequest -Uri "http://localhost:3100/loki/api/v1/query_range?query=$query" -Headers @{"X-Scope-OrgID"="tenant1"} -UseBasicParsing
 $response.Content | ConvertFrom-Json | ConvertTo-Json -Depth 10
 ```
 
@@ -748,6 +754,7 @@ kubectl delete namespace loki
 - The **singleBinary** deployment mode simplifies the setup but is not recommended for production use
 - **Filesystem storage** is used for simplicity; for production, consider using object storage like Azure Blob Storage
 - The configuration explicitly disables scalable components to pass Helm chart validation rules
+- **Multi-tenancy** is enabled with tenant ID "tenant1" - ensure you include the proper headers when querying
 
 ## Next Steps
 
@@ -756,5 +763,7 @@ kubectl delete namespace loki
 - Implement log-based metrics
 - Configure authentication and authorization
 - Set up persistent storage for production workloads
+- Scale to multiple replicas for high availability
+- Implement proper monitoring and alerting
 
 This guide provides a solid foundation for getting started with Grafana Loki on AKS. You can now collect, aggregate, and query logs from your Kubernetes cluster using the powerful LogQL query language.
