@@ -155,7 +155,7 @@ az aks create --resource-group %RESOURCE_GROUP% --name %AKS_NAME% --node-count 2
 
 **For PowerShell:**
 ```powershell
-az aks create --resource-group $AKS_NAME --name $AKS_NAME --node-count 2 --generate-ssh-keys
+az aks create --resource-group $RESOURCE_GROUP --name $AKS_NAME --node-count 2 --generate-ssh-keys
 ```
 
 **For Linux/macOS/WSL:**
