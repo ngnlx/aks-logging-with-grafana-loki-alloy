@@ -82,13 +82,7 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 The "no org id" error was resolved by **disabling multi-tenancy** in Loki (`auth_enabled: false`). This simplifies the setup and removes the need for X-Scope-OrgID headers, making it easier to use for development and testing purposes.
 
 ### 📸 **Expected Result:**
-After completing the setup, you should be able to access and query logs through Grafana's Explore section. Here's what you should see:
-
-![Grafana Explore - Loki Logs](/images/explore.png)
-
-*Screenshot showing the Grafana Explore interface with Loki logs being queried and displayed, demonstrating successful log collection and visualization.*
-
----
+After completing the setup, you should be able to access and query logs through Grafana's Explore section.
 
 ## 📋 Comprehensive Grafana Loki Setup Guide for AKS
 
@@ -530,6 +524,30 @@ Navigate to **Explore** and try the following LogQL queries:
 # Logs from Alloy
 {namespace="loki", container="alloy"}
 ```
+
+### 6.5.1 Testing Custom Log Queries
+
+After setting up your sample application, try these specific queries in Grafana Explore:
+
+```logql
+# Try these queries in Grafana Explore
+{namespace="loki"}
+{container="sample-app"}
+{pod=~"sample-app-.*"}
+
+# Additional useful queries for troubleshooting
+{namespace="loki", container="busybox"}
+{job="loki.source.kubernetes.pod_logs"}
+{namespace="loki"} |= "Sample log message"
+{pod=~"sample-app-.*"} |= "Sample log message"
+```
+
+**Expected Results:**
+- You should see log entries from your sample application pods
+- Each log entry will show timestamp, pod name, and the sample message
+- Logs should appear in real-time as the sample app generates them every 10 seconds
+
+![Grafana Explore - Loki application logs](/images/application-log.png)
 
 ### 6.6 Expected Grafana Explore Interface
 
