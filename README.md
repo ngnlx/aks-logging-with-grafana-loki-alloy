@@ -4,12 +4,11 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 
 ## Table of Contents
 
-- [🎉 Deployment Complete!](#-deployment-complete)
-  - [✅ What's Working](#-whats-working)
-  - [🔧 Final Configuration](#-final-configuration)
-  - [🚀 Next Steps](#-next-steps)
-  - [🔍 Key Fix Applied](#-key-fix-applied)
-  - [📸 Expected Result](#-expected-result)
+- [✅ What's Working](#-whats-working)
+- [🔧 Final Configuration](#-final-configuration)
+- [🚀 Next Steps](#-next-steps)
+- [🔍 Key Fix Applied](#-key-fix-applied)
+- [📸 Expected Result](#-expected-result)
 - [📋 Comprehensive Grafana Loki Setup Guide for AKS](#-comprehensive-grafana-loki-setup-guide-for-aks)
 - [Prerequisites](#prerequisites)
 - [Step 1: Add Helm Repository](#step-1-add-helm-repository)
@@ -52,10 +51,6 @@ This guide provides step-by-step instructions for setting up a comprehensive log
 - [Step 9: Cleanup (Optional)](#step-9-cleanup-optional)
 - [Important Notes](#important-notes)
 - [Next Steps](#next-steps)
-
-## 🎉 Deployment Complete!
-
-**Congratulations!** Your Grafana Loki logging stack is now successfully deployed and running on AKS. 
 
 ### ✅ What's Working:
 - **Loki**: Single binary deployment with multi-tenancy **disabled** for simplicity
