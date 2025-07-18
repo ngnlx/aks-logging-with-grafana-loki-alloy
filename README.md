@@ -57,6 +57,7 @@ This guide provides step-by-step instructions for setting up a comprehensive log
     - [8.5.4 Test Script for Bulk Log Generation](#854-test-script-for-bulk-log-generation)
     - [8.5.5 Verify Test Results](#855-verify-test-results)
 - [Step 9: Cleanup (Optional)](#step-9-cleanup-optional)
+- [Step 10: Delete AKS Cluster and Resource Group](#step-10-delete-aks-cluster-and-resource-group)
 - [Important Notes](#important-notes)
 - [Next Steps](#next-steps)
 
@@ -862,6 +863,46 @@ kubectl delete pod log-generator -n loki
 kubectl delete pod error-generator -n loki
 kubectl delete namespace loki
 ```
+
+## Step 10: Delete AKS Cluster and Resource Group
+
+This will delete the entire resource group including the AKS cluster and all associated resources:
+
+**For Windows Command Prompt (CMD):**
+```cmd
+set RESOURCE_GROUP=aks-logging-demo
+az group delete --name %RESOURCE_GROUP% --yes --no-wait
+```
+
+**For PowerShell:**
+```powershell
+$RESOURCE_GROUP="aks-logging-demo"
+az group delete --name $RESOURCE_GROUP --yes --no-wait
+```
+
+**For Linux/macOS/WSL:**
+```bash
+export RESOURCE_GROUP=aks-logging-demo
+az group delete --name $RESOURCE_GROUP --yes --no-wait
+```
+
+### Verify Deletion
+
+To check the deletion status:
+
+```cmd
+# Check resource group status
+az group show --name aks-logging-demo --query "properties.provisioningState" --output tsv
+
+# List all resources in the resource group
+az resource list --resource-group aks-logging-demo --output table
+```
+
+**Important Notes:**
+- The `--no-wait` flag makes the deletion run in the background
+- Resource group deletion typically takes 5-10 minutes to complete
+- All resources within the resource group will be permanently deleted
+- This action cannot be undone
 
 ## Important Notes
 
