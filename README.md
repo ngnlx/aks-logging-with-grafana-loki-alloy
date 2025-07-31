@@ -2,6 +2,8 @@
 
 This guide provides step-by-step instructions for setting up a comprehensive logging stack using Grafana Loki and Grafana Alloy on Azure Kubernetes Service (AKS).
 
+![Logging architecture](images/loki-k8s-logs.png)
+
 ## Table of Contents
 
 - [✅ What's Working](#-whats-working)
